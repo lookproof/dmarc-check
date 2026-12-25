@@ -9,6 +9,12 @@
 
 ### Changed
 
+- `dkim-key-too-short` (a DKIM RSA key under 1024 bits) was a warning and is now an error. RFC 8301 says
+  verifiers must not accept signatures made with such a key. A build that passes today can fail after this update. With
+  the default `--fail-on error`, a selector with such a key now exits with code `1`. Publish a new key of at least 2048
+  bits.
+- The `dkim-weak-key` message (1024 to 2047 bits, still a warning) says that 2048 bits is the recommended minimum and
+  that 1024-bit keys should no longer be used.
 - README: the workflow examples and the local command come before the table of checks, and an empty
   `dkim-selectors` is stated to skip DKIM.
 

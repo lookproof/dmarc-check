@@ -10,6 +10,7 @@ from dmarc_check import action
 from dmarc_check.github import ISSUE_MARKER, GitHubClient, GitHubError, sync_issue
 from dmarc_check.report import SENDERWARD_LINE
 
+from .test_dkim import key_record
 from .test_engine_report import healthy
 
 # CLI
@@ -47,6 +48,24 @@ def test_cli_text_fail_and_selector(patched_cli, dns, capsys) -> None:
     assert "dkim-not-found" in out
     assert ("TXT", "s1._domainkey.example.com") in dns.queries
     assert patched_cli == {"nameservers": ["1.1.1.1"], "timeout": 3.0}
+
+
+@pytest.mark.parametrize(
+    ("bits", "exit_code", "findings"),
+    [
+        (512, 1, [("dkim-key-too-short", "error")]),
+        (1023, 1, [("dkim-key-too-short", "error")]),
+        (1024, 0, [("dkim-weak-key", "warn")]),
+        (2047, 0, [("dkim-weak-key", "warn")]),
+        (2048, 0, []),
+    ],
+)
+def test_cli_dkim_key_size_with_default_fail_on(patched_cli, dns, capsys, bits, exit_code, findings) -> None:
+    dns.txt_records["s1._domainkey.example.com"] = [key_record(bits)]
+    code = cli.main(["example.com", "-s", "s1", "--json"])
+    [domain] = json.loads(capsys.readouterr().out)["domains"]
+    assert code == exit_code
+    assert [(f["id"], f["severity"]) for f in domain["findings"] if f["check"] == "dkim"] == findings
 
 
 def test_cli_fail_on_none(patched_cli) -> None:

@@ -279,6 +279,7 @@ def test_every_finding_takes_severity_and_message_from_the_catalog() -> None:
         CI_ERRORS,
         INCOMPLETE_ERRORS,
         LOCAL,
+        REJECTED_KEY_ERRORS,
         USER_SELECTOR_ERRORS,
         message_of,
         severity_of,
@@ -286,12 +287,13 @@ def test_every_finding_takes_severity_and_message_from_the_catalog() -> None:
 
     assert {"spf-not-found", "dmarc-not-found"} == CI_ERRORS
     assert {"dkim-not-found"} == USER_SELECTOR_ERRORS
+    assert {"dkim-key-too-short"} == REJECTED_KEY_ERRORS
     assert {"dns-resolver-timeout", "dns-resolver-failure", "check-internal-error"} == INCOMPLETE_ERRORS
     for fid in REGISTRY:
         entry = LOCAL.get(fid) or CATALOG.get(fid)
         assert entry is not None, f"{fid} is in neither the catalog nor LOCAL"
         assert message_of(fid) == entry["message"]
-        if fid in CI_ERRORS | USER_SELECTOR_ERRORS | INCOMPLETE_ERRORS:
+        if fid in CI_ERRORS | USER_SELECTOR_ERRORS | REJECTED_KEY_ERRORS | INCOMPLETE_ERRORS:
             assert severity_of(fid) is Severity.ERROR and entry["severity"] != "error"
         else:
             assert severity_of(fid).value == entry["severity"]

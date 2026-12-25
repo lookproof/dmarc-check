@@ -73,16 +73,20 @@ def test_pkcs1_key_ok(dns, make_ctx) -> None:
     assert ids(run(dns, make_ctx, key_record(4096, spki=False))) == []
 
 
-def test_1024_warns(dns, make_ctx) -> None:
-    ctx = run(dns, make_ctx, key_record(1024))
+@pytest.mark.parametrize("bits", [1024, 2047])
+def test_1024_to_2047_warns(dns, make_ctx, bits: int) -> None:
+    ctx = run(dns, make_ctx, key_record(bits))
     assert ids(ctx) == ["dkim-weak-key"]
     assert ctx.findings[0].severity is Severity.WARN
+    assert "2048 bits, the recommended minimum" in ctx.findings[0].message
+    assert "1024-bit keys should no longer be used" in ctx.findings[0].message
 
 
-def test_under_1024_is_a_weak_key(dns, make_ctx) -> None:
-    ctx = run(dns, make_ctx, key_record(768))
+@pytest.mark.parametrize("bits", [512, 1023])
+def test_under_1024_is_an_error(dns, make_ctx, bits: int) -> None:
+    ctx = run(dns, make_ctx, key_record(bits))
     assert ids(ctx) == ["dkim-key-too-short"]
-    assert ctx.findings[0].severity is Severity.WARN  # as the catalog's DKIM_WEAK_KEY
+    assert ctx.findings[0].severity is Severity.ERROR
     assert ctx.findings[0].url.endswith("/dkim-weak-key")
 
 
