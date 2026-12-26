@@ -143,11 +143,12 @@ def _check_selector(ctx: Context, selector: str) -> None:
         ctx.add(
             CHECK,
             "dkim-key-too-short",
-            f"Selector {selector}: {bits}-bit RSA key; receivers reject keys under {MIN_BITS} bits",
+            f"Selector {selector}: {bits}-bit RSA key; receivers must not accept signatures "
+            f"from keys under {MIN_BITS} bits, use at least {WEAK_BITS} bits",
         )
     elif bits < WEAK_BITS:
         ctx.add(
             CHECK,
             "dkim-weak-key",
-            f"Selector {selector}: {bits}-bit RSA key; use {WEAK_BITS} bits",
+            f"Selector {selector}: {bits}-bit RSA key; use at least {WEAK_BITS} bits",
         )

@@ -98,7 +98,7 @@ The step exits with the same code, so a failing check fails the job. To keep goi
 | --- | --- |
 | SPF | A record exists and there is exactly one. Syntax is valid. At most 10 DNS lookups, counted recursively through `include:` and `redirect=`. At most 2 void lookups and at most 10 MX names per `mx`. Includes that are missing or loop. Evaluated left to right like a receiver: terms after the first `all` are ignored. An error when every sender passes (`+all`, an `include:` or `redirect=` that lets everyone pass, `ip4:0.0.0.0/0`, `ip6:::/0`), a warning for `?all`. |
 | DMARC | The record that applies is found with the RFC 9989 tree walk: `_dmarc.<domain>`, else a parent domain (noted as `dmarc-inherited`). There is exactly one record at a name. `p`, `sp` and `np` are valid, with a warning for `p=none` and for `sp=none` or `np=none` under an enforcing `p`. Warns when `pct` is below 100 or `t=y` is set. Notes a missing `rua` (info), and warns when a `rua` or `ruf` address outside your organizational domain has not authorised your reports (RFC 9990 4). |
-| DKIM | Only the selectors you pass in; with none, DKIM is skipped. The key exists, there is one record and it parses. RSA keys under 2048 bits warn; keys under 1024 bits are an error. Revoked keys (`p=`) and testing mode (`t=y`). Ed25519 is supported. |
+| DKIM | Only the selectors you pass in; with none, DKIM is skipped. The key exists, there is one record and it parses. RSA keys under 1024 bits are an error. Keys from 1024 to 2047 bits are a warning: 2048 bits is the recommended minimum, and 1024-bit keys should no longer be used. Revoked keys (`p=`) and testing mode (`t=y`). Ed25519 is supported. |
 | MX | MX records exist. Null MX (`0 .`, RFC 7505) is recognised: the domain counts as accepting no mail, and MTA-STS and TLS-RPT are skipped. Null MX mixed with other records, MX targets that are IP addresses, and MX hosts without A/AAAA records. |
 | MTA-STS | The `_mta-sts` TXT record (`v=STSv1`, `id`). The policy is fetched from `https://mta-sts.<domain>/.well-known/mta-sts.txt` with certificate and host name validation. Redirects are not followed, and the response must be `text/plain` and at most 64 KiB. Checks the policy syntax, `mode`, a `max_age` of at least one day, and that every MX host matches an `mx:` line. |
 | TLS-RPT | `_smtp._tls` has one `v=TLSRPTv1` record with a `rua` of `mailto:` or `https:` URIs. |
@@ -116,7 +116,7 @@ The action writes a table to the job summary. Findings that match `fail-on` are 
 > | Domain | Severity | Finding | Details |
 > | --- | --- | --- | --- |
 > | example.com | **error** | [`spf-too-many-lookups`](https://lookproof.dev/findings/spf-too-many-lookups) | The SPF record needs more than 10 DNS lookups. SPF needs 13 DNS lookups (limit 10) |
-> | example.com | warn | [`dkim-weak-key`](https://lookproof.dev/findings/dkim-weak-key) | The RSA key is shorter than 2048 bits. Selector s1: 1024-bit RSA key; use 2048 bits |
+> | example.com | warn | [`dkim-weak-key`](https://lookproof.dev/findings/dkim-weak-key) | The RSA key is shorter than 2048 bits, the recommended minimum. 1024-bit keys should no longer be used. Selector s1: 1024-bit RSA key; use at least 2048 bits |
 > | example.com | info | [`dmarc-policy-none`](https://lookproof.dev/findings/dmarc-policy-none) | The DMARC policy is p=none (monitoring only). DMARC policy is p=none: spoofed mail is reported but still delivered |
 > | example.com | info | [`tlsrpt-not-found`](https://lookproof.dev/findings/tlsrpt-not-found) | The domain publishes no TLS-RPT record. No TLS-RPT record at \_smtp.\_tls.example.com; you will not hear about inbound TLS failures |
 > | example.org | ok | | No findings |
@@ -198,14 +198,21 @@ Severities and messages come from the [Lookproof findings catalog](https://lookp
 one the Lookproof API uses (`src/dmarc_check/catalog.json`). In JSON output, `message` is the catalog text, `code`
 the catalog code (for example `MX_NULL` for `mx-null`) and `detail` what the check found.
 
-Three deliberate exceptions keep dmarc-check stricter than the catalog (which says warning for each):
+Four deliberate exceptions keep dmarc-check stricter than the catalog (which says warning for each):
 
 - `spf-not-found` and `dmarc-not-found` are errors, so the default `--fail-on error` fails a CI build for a
   domain without SPF or DMARC.
 - `dkim-not-found` is an error: you named the selector yourself, so a missing key for it is a real fault.
+- `dkim-key-too-short` (an RSA key under 1024 bits) is an error, because
+  [RFC 8301](https://www.rfc-editor.org/rfc/rfc8301#section-3.2) says verifiers must not accept signatures made with
+  such a key.
 - `dns-resolver-timeout`, `dns-resolver-failure` and `check-internal-error` are errors, so a check that could not
-  run never passes silently. `dkim-weak-key` (1024 to 2047 bits) and `dmarc-rua-external-destination` are not in the
-catalog and keep their own severity and message.
+  run never passes silently.
+
+`dkim-weak-key` (1024 to 2047 bits) and `dmarc-rua-external-destination` are not in the catalog and keep their own
+severity and message. `dkim-weak-key` stays a warning because RFC 8301 requires verifiers to handle 1024-bit keys.
+The same section says signers should use at least 2048 bits, and
+[Google recommends 2048 bits](https://support.google.com/a/answer/81126) for mail to personal Gmail accounts.
 
 | Id | Severity | Meaning |
 | --- | --- | --- |
@@ -240,8 +247,8 @@ catalog and keep their own severity and message.
 | [`dkim-multiple-records`](https://lookproof.dev/findings/dkim-multiple-records) | error | More than one key record for a selector. |
 | [`dkim-syntax-error`](https://lookproof.dev/findings/dkim-syntax-error) | error | Malformed tags, or `v=` that is not `DKIM1` or not first. |
 | [`dkim-invalid-key`](https://lookproof.dev/findings/dkim-invalid-key) | error | The key is not valid base64, cannot be parsed, or has an unknown `k=`. |
-| [`dkim-key-too-short`](https://lookproof.dev/findings/dkim-weak-key) | warn | RSA key under 1024 bits. |
-| [`dkim-weak-key`](https://lookproof.dev/findings/dkim-weak-key) | warn | RSA key from 1024 up to 2047 bits. |
+| [`dkim-key-too-short`](https://lookproof.dev/findings/dkim-weak-key) | error | RSA key under 1024 bits. |
+| [`dkim-weak-key`](https://lookproof.dev/findings/dkim-weak-key) | warn | RSA key from 1024 up to 2047 bits. 2048 bits is the recommended minimum. |
 | [`dkim-key-revoked`](https://lookproof.dev/findings/dkim-key-revoked) | warn | Empty `p=`. |
 | [`dkim-testing-mode`](https://lookproof.dev/findings/dkim-testing-mode) | info | `t=y`. |
 | [`dns-domain-not-found`](https://lookproof.dev/findings/dns-domain-not-found) | error | The domain does not exist (NXDOMAIN). |

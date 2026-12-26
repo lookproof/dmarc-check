@@ -107,10 +107,18 @@ USER_SELECTOR_ERRORS: frozenset[str] = frozenset({"dkim-not-found"})
 # passes silently; the catalog says warning.
 INCOMPLETE_ERRORS: frozenset[str] = frozenset({"dns-resolver-timeout", "dns-resolver-failure", "check-internal-error"})
 
+# Receivers must not accept signatures from an RSA key under 1024 bits (RFC 8301 3.2), so the default
+# --fail-on error fails the build (the catalog says warning).
+REJECTED_KEY_ERRORS: frozenset[str] = frozenset({"dkim-key-too-short"})
+
 # Findings this tool has and the catalog does not: severity and message are kept here.
 LOCAL: dict[str, dict[str, str]] = {
     # The catalog's DKIM_WEAK_KEY is a key under 1024 bits (dkim-key-too-short here); this one is 1024 to 2047.
-    "dkim-weak-key": {"severity": "warn", "message": "The RSA key is shorter than 2048 bits."},
+    "dkim-weak-key": {
+        "severity": "warn",
+        "message": "The RSA key is shorter than 2048 bits, the recommended minimum. "
+        "1024-bit keys should no longer be used.",
+    },
     "dmarc-rua-external-destination": {
         "severity": "warn",
         "message": "A DMARC report address on another domain has not authorised reports, so receivers ignore it.",
@@ -119,7 +127,7 @@ LOCAL: dict[str, dict[str, str]] = {
 
 
 def severity_of(fid: str) -> Severity:
-    if fid in CI_ERRORS or fid in USER_SELECTOR_ERRORS or fid in INCOMPLETE_ERRORS:
+    if fid in CI_ERRORS | USER_SELECTOR_ERRORS | REJECTED_KEY_ERRORS | INCOMPLETE_ERRORS:
         return Severity.ERROR
     return Severity((LOCAL.get(fid) or CATALOG[fid])["severity"])
 
